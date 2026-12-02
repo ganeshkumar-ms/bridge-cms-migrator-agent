@@ -115,11 +115,7 @@ function GuardrailAlertCard({ data, guardrails }) {
   );
 }
 
-export default function BridgeResultCard({ data, guardrails: propGuardrails }) {
-  if (data?.rejected || data?.rejection_details || guardrails?.status === 'BLOCKED') {
-    return <GuardrailAlertCard data={data} guardrails={guardrails} />
-  }
-
+function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
   const [copiedPayload, setCopiedPayload] = useState(false)
   const [activeTab, setActiveTab] = useState('mappings') // 'mappings' | 'payload' | 'exceptions'
 
@@ -540,3 +536,11 @@ export default function BridgeResultCard({ data, guardrails: propGuardrails }) {
   )
 }
 
+
+export default function BridgeResultCard(props) {
+  const g = props?.guardrails || props?.data?.guardrails;
+  if (props?.data?.rejected || props?.data?.rejection_details || g?.status === 'BLOCKED') {
+    return <GuardrailAlertCard data={props?.data} guardrails={g} />;
+  }
+  return <_InnerBridgeResultCard {...props} />;
+}
