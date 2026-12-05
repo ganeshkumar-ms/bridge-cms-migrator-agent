@@ -87,6 +87,7 @@ Trigger this mode whenever:
 OUTPUT FORMAT FOR MODE 2:
 {
   "type": "migration",
+  "migration_title": "<Concise 2-4 word title describing this CMS migration, e.g. WordPress Schema Migration — never copy the filename or a greeting>",
   "migration_readiness": {
     "status": "READY_TO_MIGRATE" | "TRANSFORMS_REQUIRED" | "SCHEMA_CONFLICTS",
     "score": 85,
