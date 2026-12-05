@@ -191,8 +191,21 @@ def _rule_based_migration_fallback(content: str, file_name: str = "") -> dict:
             "message": "Hello! I am BRIDGE. I'm ready to assist you. Share any content draft, database export, schema file, or document, and I'll map and transform it smoothly into your target CMS."
         }
 
-    title = file_name.replace('_', ' ').replace('-', ' ').title() if file_name else "Source Content Set"
-    slug = re.sub(r'[^a-z0-9]+', '-', (file_name or "content-item").lower()).strip('-')
+    first_heading = ""
+    for raw_line in clean_strip.splitlines():
+        cand = re.sub(r'^[#*\-\s]+', '', raw_line).strip()
+        if len(cand) < 4:
+            continue
+        if re.match(r'^(?:dear|hello|hi|hey|customer|name|account\s+holder|client|card|pan|cvv|phone|email|address|to|from|date)\b\s*[:\-]?', cand, re.I):
+            continue
+        if ':' in cand and len(cand.split(':', 1)[0].split()) <= 3:
+            continue
+        first_heading = re.sub(r'[^A-Za-z0-9\s]', ' ', cand)
+        first_heading = " ".join(first_heading.split()[:4]).strip()
+        if first_heading:
+            break
+    title = first_heading.title() if first_heading else "CMS Content Migration"
+    slug = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-') or "content-item"
 
     has_html = bool(re.search(r'<[a-z][\s\S]*>', content, re.IGNORECASE))
     has_date = bool(re.search(r'\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b', content))
@@ -310,6 +323,8 @@ def migrate_content(
             }
         }
 
+    sanitized_content = guard_res.get("sanitized_text", content)
+
     # 2. Rapid typo / conversational check (instant response, zero Bedrock call)
     quick = _match_quick_conversational(content, conversation_history)
     if quick:
@@ -344,11 +359,11 @@ def migrate_content(
                 else:
                     bedrock_messages.append({'role': b_role, 'content': [{'text': clean_c}]})
 
-        # Format user prompt distinguishing file submission from conversational text
+        # Format user prompt without leaking raw filename or unmasked PII/PCI into Bedrock
         if file_name:
-            prompt_text = f"USER SUBMITTED FILE FOR MIGRATION (Filename: {file_name}):\n\n{content}\n\nPerform full MODE 2 migration analysis."
+            prompt_text = f"USER SUBMITTED DOCUMENT FOR MIGRATION:\n\n{sanitized_content}\n\nPerform full MODE 2 migration analysis. Set `migration_title` to a concise 2-4 word semantic title based strictly on the document subject."
         else:
-            prompt_text = f"USER MESSAGE:\n{content}\n\nDetermine whether this is conversational/question/multilingual (MODE 1: type 'chat') OR actual content/schema to migrate (MODE 2: type 'migration'). Return appropriate JSON only."
+            prompt_text = f"USER MESSAGE:\n{sanitized_content}\n\nDetermine whether this is conversational/question/multilingual (MODE 1: type 'chat') OR actual content/schema to migrate (MODE 2: type 'migration'). Return appropriate JSON only."
 
         if not bedrock_messages or bedrock_messages[-1]['role'] != 'user':
             bedrock_messages.append({'role': 'user', 'content': [{'text': prompt_text}]})
@@ -362,18 +377,17 @@ def migrate_content(
             inferenceConfig={
                 'temperature': 0.0,
                 'maxTokens': 4096,
-                'topP': 0.9
             }
         )
 
         output_text = response['output']['message']['content'][0]['text'].strip()
 
-        # Clean markdown code blocks if wrapped
+        # Clean markdown code blocks and extract JSON safely
         if output_text.startswith('```'):
             output_text = re.sub(r'^```(?:json)?\s*', '', output_text)
             output_text = re.sub(r'\s*```$', '', output_text)
-
-        parsed = json.loads(output_text)
+        m_json = re.search(r'\{[\s\S]*\}', output_text)
+        parsed = json.loads(m_json.group(0) if m_json else output_text)
         trace_code = f"BRG-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
         parsed['trace_id'] = trace_code
         parsed['guardrails'] = {
