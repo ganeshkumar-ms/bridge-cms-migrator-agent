@@ -365,7 +365,7 @@ def migrate_content(
     content: str,
     file_name: str = "",
     file_type: str = "",
-    conversation_history: list = None,
+    conversation_history: list | None = None,
     source_cms: str = "auto",
     target_cms: str = "contentful"
 ) -> dict:
@@ -465,7 +465,7 @@ def migrate_content(
 
     except Exception as e:
         print(f"Bedrock invocation exception, using fallback: {e}")
-        return _rule_based_migration_fallback(content, file_name)
+        return _rule_based_migration_fallback(sanitized_content, file_name)
 
 
 process_migration = migrate_content
