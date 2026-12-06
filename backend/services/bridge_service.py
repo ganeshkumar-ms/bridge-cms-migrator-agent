@@ -497,7 +497,7 @@ def migrate_content(
                     issue_txt = (
                         e.get('issue') or e.get('description') or e.get('message')
                         or e.get('detail') or e.get('reason') or e.get('title')
-                        or e.get('summary') or ''
+                        or e.get('summary') or e.get('risk') or ''
                     )
                     issue_txt = str(issue_txt).strip()
                     if not issue_txt:
@@ -511,6 +511,48 @@ def migrate_content(
                         "risk": e.get('risk') or e.get('impact') or '',
                         "suggested_action": e.get('suggested_action') or e.get('remediation') or e.get('action') or '',
                     })
+
+            # Deterministic structural checks so invalid dates, legacy shortcodes, and XSS are never silently missed
+            existing_fields = {str(e.get('field', '')).lower() for e in norm_excs}
+            for m_dt in re.finditer(r'\b(\d{4})-(\d{2})-(\d{2})\b', sanitized_content):
+                y, mo, da = int(m_dt.group(1)), int(m_dt.group(2)), int(m_dt.group(3))
+                try:
+                    datetime.date(y, mo, da)
+                except ValueError:
+                    if 'post_date' not in existing_fields and 'date' not in existing_fields:
+                        norm_excs.append({
+                            "id": f"EXC-{len(norm_excs)+1}",
+                            "severity": "CRITICAL",
+                            "field": "post_date",
+                            "issue": f"Invalid calendar date '{m_dt.group(0)}' cannot be parsed as a valid ISO-8601 timestamp.",
+                            "risk": "Target CMS date/time fields will reject invalid calendar dates during ingestion.",
+                            "suggested_action": "Correct the source date to a valid calendar date or route record to manual review.",
+                        })
+                        existing_fields.add('post_date')
+                    break
+
+            if re.search(r'\[(?:embed|gallery|caption|audio|video)\b[^\]]*\]', sanitized_content, re.I):
+                if 'embed' not in existing_fields and 'post_content_embeds' not in existing_fields:
+                    norm_excs.append({
+                        "id": f"EXC-{len(norm_excs)+1}",
+                        "severity": "WARNING",
+                        "field": "post_content_embeds",
+                        "issue": "Content contains legacy CMS shortcode tags (e.g. [embed]) unsupported in headless JSON.",
+                        "risk": "Shortcodes render as raw literal text in decoupled frontends unless converted to media references.",
+                        "suggested_action": "Parse shortcode URLs into structured MediaAsset references.",
+                    })
+
+            if re.search(r'<\s*script\b|\bon(?:click|error|load|mouseover)\s*=', sanitized_content, re.I):
+                if 'script' not in existing_fields and 'post_content_xss' not in existing_fields:
+                    norm_excs.append({
+                        "id": f"EXC-{len(norm_excs)+1}",
+                        "severity": "CRITICAL",
+                        "field": "post_content_xss",
+                        "issue": "Source rich-text contains executable <script> or inline event handler markup.",
+                        "risk": "Unscrubbed script tags create stored XSS vulnerabilities in target CMS channels.",
+                        "suggested_action": "Strip all <script> tags and inline event handlers during rich-text transformation.",
+                    })
+
             parsed['exceptions'] = norm_excs
             excs = norm_excs
             fms = parsed.get('field_mappings') or []
