@@ -329,7 +329,11 @@ def _rule_based_migration_fallback(content: str, file_name: str = "") -> dict:
             "suggested_action": "Provide publication timestamp or set migration ingestion timestamp as fallback."
         })
 
-    score = 88 if not exceptions else (65 if any(e['severity'] == 'CRITICAL' for e in exceptions) else 78)
+    transforms_count = sum(1 for m in mappings if m.get('status') == 'TRANSFORM')
+    crit_count = sum(1 for e in exceptions if str(e.get('severity', '')).upper() == 'CRITICAL')
+    warn_count = sum(1 for e in exceptions if str(e.get('severity', '')).upper() in ('HIGH', 'MEDIUM', 'WARNING'))
+    sug_count = sum(1 for e in exceptions if str(e.get('severity', '')).upper() not in ('CRITICAL', 'HIGH', 'MEDIUM', 'WARNING'))
+    score = max(15, min(98, 96 - (crit_count * 18) - (warn_count * 10) - (sug_count * 5) - (transforms_count * 3)))
     status = "READY_TO_MIGRATE" if score >= 85 else ("SCHEMA_CONFLICTS" if score < 50 else "TRANSFORMS_REQUIRED")
 
     return {
@@ -477,6 +481,19 @@ def migrate_content(
             output_text = re.sub(r'\s*```$', '', output_text)
         m_json = re.search(r'\{[\s\S]*\}', output_text)
         parsed = json.loads(m_json.group(0) if m_json else output_text)
+        if isinstance(parsed, dict) and parsed.get('type') == 'migration':
+            mr = parsed.get('migration_readiness') or {}
+            excs = parsed.get('exceptions') or []
+            fms = parsed.get('field_mappings') or []
+            crit_c = sum(1 for e in excs if isinstance(e, dict) and str(e.get('severity', '')).upper() == 'CRITICAL')
+            med_c = sum(1 for e in excs if isinstance(e, dict) and str(e.get('severity', '')).upper() in ('HIGH', 'MEDIUM', 'WARNING'))
+            low_c = sum(1 for e in excs if isinstance(e, dict) and str(e.get('severity', '')).upper() not in ('CRITICAL', 'HIGH', 'MEDIUM', 'WARNING'))
+            trn_c = sum(1 for m in fms if isinstance(m, dict) and str(m.get('status', '')).upper() == 'TRANSFORM')
+            unm_c = sum(1 for m in fms if isinstance(m, dict) and str(m.get('status', '')).upper() in ('UNMAPPED', 'MISSING', 'CONFLICT'))
+            calc_score = max(15, min(98, 97 - (crit_c * 16) - (med_c * 9) - (low_c * 4) - (trn_c * 3) - (unm_c * 10)))
+            mr['score'] = calc_score
+            mr['status'] = "READY_TO_MIGRATE" if calc_score >= 85 else ("SCHEMA_CONFLICTS" if calc_score < 50 else "TRANSFORMS_REQUIRED")
+            parsed['migration_readiness'] = mr
         trace_code = f"BRG-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
         parsed['trace_id'] = trace_code
         parsed['guardrails'] = {
