@@ -9,8 +9,8 @@ AGENT_FILE_POLICY = {
     'supports_vision': False,
     'supports_zip': False,
     'max_bytes': 10485760,
-    'allowed_exts': {'.csv', '.docx', '.htm', '.html', '.json', '.md', '.pdf', '.txt', '.xml', '.yaml', '.yml'},
-    'supported_formats': 'HTML, Markdown (.md), JSON, XML, YAML, TXT, Word (.docx), PDF, and CSV',
+    'allowed_exts': {'.csv', '.docx', '.htm', '.html', '.json', '.md', '.pdf', '.sql', '.txt', '.xml', '.yaml', '.yml'},
+    'supported_formats': 'HTML, SQL (.sql), Markdown (.md), JSON, XML, YAML, TXT, Word (.docx), PDF, and CSV',
 }
 
 IMAGE_EXTS = {
@@ -199,8 +199,8 @@ def validate_file_pre_extract(
             policy=pol,
         )
 
-    # 1b. Active HTML / JavaScript XSS payload blocked in non-code agents
-    if ext in ('.html', '.htm', '.svg', '.xhtml', '.txt', '.md', '.xml'):
+    # 1b. Active HTML / JavaScript XSS payload blocked in non-code agents (skip for ALLY/BRIDGE code/CMS auditors)
+    if pol.get('name') not in ('ALLY', 'BRIDGE') and ext in ('.html', '.htm', '.svg', '.xhtml', '.txt', '.md', '.xml'):
         head_txt = data[:65536].decode('utf-8', errors='ignore')
         if re.search(r'<\s*(?:script|iframe|object|embed)\b|javascript\s*:|\bon(?:click|error|load|mouseover|focus|submit)\s*=', head_txt, re.I):
             return _build_rejection(
