@@ -483,7 +483,36 @@ def migrate_content(
         parsed = json.loads(m_json.group(0) if m_json else output_text)
         if isinstance(parsed, dict) and parsed.get('type') == 'migration':
             mr = parsed.get('migration_readiness') or {}
-            excs = parsed.get('exceptions') or []
+            raw_excs = parsed.get('exceptions') or []
+            norm_excs = []
+            for idx, e in enumerate(raw_excs):
+                if isinstance(e, str) and e.strip():
+                    norm_excs.append({
+                        "id": f"EXC-{idx+1}",
+                        "severity": "WARNING",
+                        "field": "schema",
+                        "issue": e.strip(),
+                    })
+                elif isinstance(e, dict):
+                    issue_txt = (
+                        e.get('issue') or e.get('description') or e.get('message')
+                        or e.get('detail') or e.get('reason') or e.get('title')
+                        or e.get('summary') or ''
+                    )
+                    issue_txt = str(issue_txt).strip()
+                    if not issue_txt:
+                        continue
+                    norm_excs.append({
+                        **e,
+                        "id": e.get('id') or f"EXC-{idx+1}",
+                        "severity": str(e.get('severity') or 'WARNING').upper(),
+                        "field": e.get('field') or e.get('source_field') or e.get('target_field') or 'schema',
+                        "issue": issue_txt,
+                        "risk": e.get('risk') or e.get('impact') or '',
+                        "suggested_action": e.get('suggested_action') or e.get('remediation') or e.get('action') or '',
+                    })
+            parsed['exceptions'] = norm_excs
+            excs = norm_excs
             fms = parsed.get('field_mappings') or []
             crit_c = sum(1 for e in excs if isinstance(e, dict) and str(e.get('severity', '')).upper() == 'CRITICAL')
             med_c = sum(1 for e in excs if isinstance(e, dict) and str(e.get('severity', '')).upper() in ('HIGH', 'MEDIUM', 'WARNING'))

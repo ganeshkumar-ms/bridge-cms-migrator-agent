@@ -547,13 +547,18 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
                   </span>
                   <b className="bridgeExcField">{exc.field}</b>
                 </div>
-                <p className="bridgeExcIssue"><strong>Issue:</strong> {exc.issue}</p>
-                {exc.risk && (
-                  <p className="bridgeExcRisk"><strong>Risk:</strong> {exc.risk}</p>
+                <p className="bridgeExcIssue">
+                  <strong>Issue:</strong>{' '}
+                  {typeof exc === 'string'
+                    ? exc
+                    : (exc.issue || exc.description || exc.message || exc.detail || exc.reason || exc.title || 'Schema transformation issue detected.')}
+                </p>
+                {(exc.risk || exc.impact) && (
+                  <p className="bridgeExcRisk"><strong>Risk:</strong> {exc.risk || exc.impact}</p>
                 )}
-                {exc.suggested_action && (
+                {(exc.suggested_action || exc.remediation || exc.action) && (
                   <div className="bridgeExcAction">
-                    <strong>Action:</strong> {exc.suggested_action}
+                    <strong>Action:</strong> {exc.suggested_action || exc.remediation || exc.action}
                   </div>
                 )}
               </div>
