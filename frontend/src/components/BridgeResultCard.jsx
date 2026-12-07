@@ -239,7 +239,22 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
   const payload = data.target_payload || {}
   const checklist = Array.isArray(data.checklist) ? data.checklist : []
 
-  const score = typeof mr.score === 'number' ? mr.score : 80
+  const computedFallbackScore = useMemo(() => {
+    let penalty = 0
+    for (const ex of exceptions) {
+      const sev = String(ex?.severity || '').toLowerCase()
+      if (sev === 'critical') penalty += 16
+      else if (sev === 'medium') penalty += 9
+      else penalty += 4
+    }
+    for (const mp of mappings) {
+      const st = String(mp?.status || '').toUpperCase()
+      if (st === 'TRANSFORM_NEEDED' || st === 'TRANSFORM') penalty += 3
+      else if (st === 'UNMAPPED') penalty += 10
+    }
+    return Math.max(0, Math.min(100, 100 - penalty))
+  }, [exceptions, mappings])
+  const score = typeof mr.score === 'number' ? mr.score : computedFallbackScore
   const status = mr.status || (score >= 85 ? 'READY_TO_MIGRATE' : score < 50 ? 'SCHEMA_CONFLICTS' : 'TRANSFORMS_REQUIRED')
 
   const statusConfig = {
