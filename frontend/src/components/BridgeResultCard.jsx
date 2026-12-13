@@ -494,7 +494,7 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
             <span className="metricLabel">Target CMS</span>
           </div>
           <b className="metricText">
-            {toText(metrics.target_system) ? toText(metrics.target_system).split('/')[0].trim() : 'Headless CMS'}
+            {toText(metrics.target_system) ? toText(metrics.target_system).replace(/\(([^)]+)\)/g, (_, inner) => `(${inner.split('/')[0].trim()})`).split('/')[0].trim() : 'Headless CMS'}
           </b>
         </div>
       </div>
