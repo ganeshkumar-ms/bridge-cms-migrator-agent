@@ -1,4 +1,45 @@
-import { useState } from 'react'
+import { Component, useState } from 'react'
+
+// Coerces any AI-returned value into renderable text so unexpected shapes (objects/arrays) never crash React.
+function toText(value, fallback = '') {
+  if (value === null || value === undefined || value === false) return fallback
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) return value.map(v => toText(v)).filter(Boolean).join(', ') || fallback
+  if (typeof value === 'object') {
+    const preferred = value.text ?? value.name ?? value.value ?? value.label ?? value.title ?? value.description ?? value.issue ?? value.message
+    if (preferred !== undefined && preferred !== value) return toText(preferred, fallback)
+    try { return JSON.stringify(value) } catch { return fallback }
+  }
+  return String(value)
+}
+
+class ResultErrorBoundary extends Component {
+  constructor(props) {
+    super(props)
+    this.state = { error: null }
+  }
+  static getDerivedStateFromError(error) {
+    return { error }
+  }
+  componentDidCatch(error, info) {
+    console.error('BridgeResultCard render error:', error, info)
+  }
+  render() {
+    if (this.state.error) {
+      const data = this.props.data || {}
+      const msg = toText(data.message) || toText(data.migration_readiness?.summary)
+      return (
+        <div className="bridgeChatReply">
+          <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.65, fontSize: '14.5px', color: '#f0f7ff' }}>
+            {msg || 'BRIDGE received a response in an unexpected format and could not display it. Please retry.'}
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 function parseRejection(data) {
   const rej = data?.rejection_details || {}
@@ -194,7 +235,7 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
 
           {!reason && (
             <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '13.5px', color: '#e2e8f0' }}>
-              {data.message}
+              {toText(data.message)}
             </div>
           )}
         </div>
@@ -227,19 +268,20 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
             </span>
           </div>
         )}
-        <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.65, fontSize: '14.5px', color: '#f0f7ff' }}>{data.message}</div>
+        <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.65, fontSize: '14.5px', color: '#f0f7ff' }}>{toText(data.message)}</div>
       </div>
     )
   }
 
-  const mr = data.migration_readiness || {}
-  const metrics = data.metrics || {}
-  const mappings = Array.isArray(data.field_mappings) ? data.field_mappings : []
-  const exceptions = Array.isArray(data.exceptions) ? data.exceptions : []
+  const mr = (data.migration_readiness && typeof data.migration_readiness === 'object') ? data.migration_readiness : {}
+  const metrics = (data.metrics && typeof data.metrics === 'object') ? data.metrics : {}
+  const mappings = (Array.isArray(data.field_mappings) ? data.field_mappings : []).filter(m => m && typeof m === 'object')
+  const exceptions = (Array.isArray(data.exceptions) ? data.exceptions : []).filter(Boolean)
   const payload = data.target_payload || {}
   const checklist = Array.isArray(data.checklist) ? data.checklist : []
 
-  const computedFallbackScore = useMemo(() => {
+  // Plain computation (not a hook): this runs after conditional early returns above.
+  const computedFallbackScore = (() => {
     let penalty = 0
     for (const ex of exceptions) {
       const sev = String(ex?.severity || '').toLowerCase()
@@ -253,9 +295,9 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
       else if (st === 'UNMAPPED') penalty += 10
     }
     return Math.max(0, Math.min(100, 100 - penalty))
-  }, [exceptions, mappings])
+  })()
   const score = typeof mr.score === 'number' ? mr.score : computedFallbackScore
-  const status = mr.status || (score >= 85 ? 'READY_TO_MIGRATE' : score < 50 ? 'SCHEMA_CONFLICTS' : 'TRANSFORMS_REQUIRED')
+  const status = typeof mr.status === 'string' && mr.status ? mr.status : (score >= 85 ? 'READY_TO_MIGRATE' : score < 50 ? 'SCHEMA_CONFLICTS' : 'TRANSFORMS_REQUIRED')
 
   const statusConfig = {
     READY_TO_MIGRATE: {
@@ -377,8 +419,8 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
           <ul style={{ margin: 0, paddingLeft: '18px', display: 'grid', gap: '5px' }}>
             {guardrails.risk_flags.map((rf, idx) => (
               <li key={idx}>
-                <strong style={{ color: '#fde68a' }}>{rf.flag_code}</strong>{rf.severity ? ` [${rf.severity}]` : ''}: {rf.description}
-                {rf.evidence ? <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>Evidence: {rf.evidence}</div> : null}
+                <strong style={{ color: '#fde68a' }}>{toText(rf?.flag_code)}</strong>{rf?.severity ? ` [${toText(rf.severity)}]` : ''}: {toText(rf?.description)}
+                {rf?.evidence ? <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>Evidence: {toText(rf.evidence)}</div> : null}
               </li>
             ))}
           </ul>
@@ -410,7 +452,7 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
         </div>
 
         {mr.summary && (
-          <p className="bridgeSummaryText">{mr.summary}</p>
+          <p className="bridgeSummaryText">{toText(mr.summary)}</p>
         )}
       </div>
 
@@ -422,7 +464,7 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
             <span className="metricLabel">Mapped Fields</span>
           </div>
           <b className="metricCount map">
-            {metrics.mapped_fields_count || mappings.length || 0}
+            {toText(metrics.mapped_fields_count) || mappings.length || 0}
           </b>
         </div>
 
@@ -432,7 +474,7 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
             <span className="metricLabel">Transforms</span>
           </div>
           <b className={`metricCount ${metrics.transforms_needed_count > 0 ? 'trans' : 'zero'}`}>
-            {metrics.transforms_needed_count || 0}
+            {toText(metrics.transforms_needed_count) || 0}
           </b>
         </div>
 
@@ -452,7 +494,7 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
             <span className="metricLabel">Target CMS</span>
           </div>
           <b className="metricText">
-            {metrics.target_system ? metrics.target_system.split('/')[0].trim() : 'Headless CMS'}
+            {toText(metrics.target_system) ? toText(metrics.target_system).split('/')[0].trim() : 'Headless CMS'}
           </b>
         </div>
       </div>
@@ -493,34 +535,34 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
                 <div className="bridgeMapRoute">
                   <div className="bridgeFieldCol source">
                     <span className="bridgeColTag">SOURCE</span>
-                    <b className="bridgeFieldName">{m.source_field}</b>
-                    <span className="bridgeTypeTag">{m.source_type || 'string'}</span>
+                    <b className="bridgeFieldName">{toText(m.source_field)}</b>
+                    <span className="bridgeTypeTag">{toText(m.source_type, 'string')}</span>
                   </div>
 
                   <div className="bridgeArrowCol">
                     <span className="bridgeTransformPill">
-                      {m.transform_rule || 'Direct Map'}
+                      {toText(m.transform_rule, 'Direct Map')}
                     </span>
                     <span className="bridgeArrow">➔</span>
                   </div>
 
                   <div className="bridgeFieldCol target">
                     <span className="bridgeColTag tgt">TARGET</span>
-                    <b className="bridgeFieldName tgt">{m.target_field}</b>
-                    <span className="bridgeTypeTag tgt">{m.target_type || 'Symbol'}</span>
+                    <b className="bridgeFieldName tgt">{toText(m.target_field)}</b>
+                    <span className="bridgeTypeTag tgt">{toText(m.target_type, 'Symbol')}</span>
                   </div>
                 </div>
 
                 {m.sample_value && (
                   <div className="bridgeSampleBox">
                     <small>SAMPLE CONVERSION:</small>
-                    <p>"{m.sample_value}"</p>
+                    <p>"{toText(m.sample_value)}"</p>
                   </div>
                 )}
 
                 {m.notes && (
                   <div className="bridgeNotes">
-                    <strong>Rule:</strong> {m.notes}
+                    <strong>Rule:</strong> {toText(m.notes)}
                   </div>
                 )}
               </div>
@@ -555,25 +597,25 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
         <div className="bridgeSection">
           <div className="bridgeExceptionsList">
             {exceptions.map((exc, idx) => (
-              <div key={exc.id || idx} className="bridgeExceptionCard">
+              <div key={toText(exc?.id) || idx} className="bridgeExceptionCard">
                 <div className="bridgeExceptionHead">
-                  <span className={`bridgeSevPill sev-${(exc.severity || 'WARNING').toLowerCase()}`}>
-                    {exc.severity || 'WARNING'}
+                  <span className={`bridgeSevPill sev-${toText(exc?.severity, 'WARNING').toLowerCase()}`}>
+                    {toText(exc?.severity, 'WARNING')}
                   </span>
-                  <b className="bridgeExcField">{exc.field}</b>
+                  <b className="bridgeExcField">{toText(exc?.field)}</b>
                 </div>
                 <p className="bridgeExcIssue">
                   <strong>Issue:</strong>{' '}
                   {typeof exc === 'string'
                     ? exc
-                    : (exc.issue || exc.description || exc.message || exc.detail || exc.reason || exc.title || 'Schema transformation issue detected.')}
+                    : toText(exc.issue || exc.description || exc.message || exc.detail || exc.reason || exc.title, 'Schema transformation issue detected.')}
                 </p>
-                {(exc.risk || exc.impact) && (
-                  <p className="bridgeExcRisk"><strong>Risk:</strong> {exc.risk || exc.impact}</p>
+                {(exc?.risk || exc?.impact) && (
+                  <p className="bridgeExcRisk"><strong>Risk:</strong> {toText(exc.risk || exc.impact)}</p>
                 )}
-                {(exc.suggested_action || exc.remediation || exc.action) && (
+                {(exc?.suggested_action || exc?.remediation || exc?.action) && (
                   <div className="bridgeExcAction">
-                    <strong>Action:</strong> {exc.suggested_action || exc.remediation || exc.action}
+                    <strong>Action:</strong> {toText(exc.suggested_action || exc.remediation || exc.action)}
                   </div>
                 )}
               </div>
@@ -588,7 +630,7 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
           <b className="bridgeCardBoxTitle">⚡ Pre-Migration Checklist</b>
           <ul className="bridgeList">
             {checklist.map((c, i) => (
-              <li key={i}>{c}</li>
+              <li key={i}>{toText(c)}</li>
             ))}
           </ul>
         </div>
@@ -601,7 +643,15 @@ function _InnerBridgeResultCard({ data, guardrails: propGuardrails }) {
 export default function BridgeResultCard(props) {
   const g = props?.guardrails || props?.data?.guardrails || props?.data?.guardrail_details?.guardrails;
   if (props?.data?.rejected || props?.data?.rejection_details || props?.data?.guardrail_status === 'BLOCKED' || props?.data?.guardrail_details?.blocked || g?.status === 'BLOCKED') {
-    return <GuardrailAlertCard data={props?.data} guardrails={g} />;
+    return (
+      <ResultErrorBoundary data={props?.data}>
+        <GuardrailAlertCard data={props?.data} guardrails={g} />
+      </ResultErrorBoundary>
+    );
   }
-  return <_InnerBridgeResultCard {...props} />;
+  return (
+    <ResultErrorBoundary data={props?.data}>
+      <_InnerBridgeResultCard {...props} />
+    </ResultErrorBoundary>
+  );
 }
