@@ -343,7 +343,7 @@ def _rule_based_migration_fallback(content: str, file_name: str = "") -> dict:
         "migration_readiness": {
             "status": status,
             "score": score,
-            "summary": f"BRIDGE mapped 3 core fields across '{title}'. {'Identified inline assets and date parameters needing conversion.' if exceptions else 'All field types and schema definitions are directly compatible.'}"
+            "summary": f"BRIDGE mapped {len(mappings)} core fields across '{title}'. {'Identified inline assets and date parameters needing conversion.' if exceptions else 'All field types and schema definitions are directly compatible.'}"
         },
         "metrics": {
             "mapped_fields_count": len(mappings),
