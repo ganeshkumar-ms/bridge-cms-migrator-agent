@@ -794,7 +794,7 @@ export default function App() {
                     </div>
                     <b style={{ display: 'block', color: '#fff', fontSize: '18px' }}>Start a new CMS migration with BRIDGE</b>
                     <p style={{ fontSize: '14.5px', lineHeight: '1.65', marginTop: '10px', marginBottom: 0 }}>
-                      Attach a legacy HTML, SQL, JSON, or Markdown export — or paste schema fields below — to map source attributes into clean headless CMS RichText AST payloads.
+                      Attach a legacy HTML, SQL, JSON, or Markdown export to map source attributes into clean headless CMS RichText AST payloads.
                     </p>
                   </div>
                 )}
@@ -980,7 +980,7 @@ export default function App() {
                       </svg>
                     </button>
                     <input
-                      placeholder="Message BRIDGE or paste CMS content to migrate..."
+                      placeholder="Message BRIDGE or attach a CMS file to migrate..."
                       value={inputVal}
                       onChange={e => setInputVal(e.target.value)}
                       disabled={loading}
