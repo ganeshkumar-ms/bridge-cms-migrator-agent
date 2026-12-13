@@ -1,3 +1,4 @@
+import { ACCEPT_ATTR, guardSingleFile, guardFileList } from './utils/filePolicy.js'
 import { useState, useEffect, useRef } from 'react'
 import BridgeSidebar from './components/BridgeSidebar.jsx'
 import BridgeResultCard from './components/BridgeResultCard.jsx'
@@ -614,12 +615,12 @@ export default function App() {
             <div className="promptGlow">
               <div className="prompt">
                 <input
-                  type="file"
+                  type="file" accept={ACCEPT_ATTR}
                   className="fileInput"
                   ref={homeFileInputRef}
                   onChange={e => {
                     const f = e.target.files?.[0]
-                    if (f) setSelectedFile(f)
+                    const _ok = guardSingleFile(f); if (_ok) setSelectedFile(_ok); e.target.value = ""
                   }}
                 />
                 <button
@@ -960,12 +961,12 @@ export default function App() {
                 <div className="composer">
                   <form onSubmit={handleSubmit}>
                     <input
-                      type="file"
+                      type="file" accept={ACCEPT_ATTR}
                       className="fileInput"
                       ref={fileInputRef}
                       onChange={e => {
                         const f = e.target.files?.[0]
-                        if (f) setSelectedFile(f)
+                        const _ok = guardSingleFile(f); if (_ok) setSelectedFile(_ok); e.target.value = ""
                       }}
                     />
                     <button
