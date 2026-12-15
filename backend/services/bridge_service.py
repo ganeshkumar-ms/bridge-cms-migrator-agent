@@ -91,7 +91,7 @@ def get_bedrock_client():
 
 
 MODEL_ID = 'us.amazon.nova-pro-v1:0'
-FALLBACK_MODEL_ID = 'amazon.nova-lite-v1:0'
+FALLBACK_MODEL_ID = 'us.amazon.nova-lite-v1:0'
 
 BRIDGE_SYSTEM_PROMPT = """You are BRIDGE, an Enterprise AI CMS Migrator & Schema Transformation Engine.
 
